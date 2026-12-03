@@ -24,6 +24,10 @@ class Task;
 // machine is expected to have an identical contest directory (the same data and
 // source trees).  Only the task definition, per-job judging settings and the
 // resulting TaskResult travel over the network.
+//
+// The transport is intentionally isolated from the job semantics.  Replacing
+// QTcpServer/QTcpSocket with an HTTP/WebSocket transport does not change these
+// JSON messages or the result format.
 namespace DistributedJudge {
 
 	enum class FrameStatus { Incomplete, Message, Error };
