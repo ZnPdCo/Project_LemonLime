@@ -33,6 +33,8 @@ class TaskJudger : public QObject {
 	void setSettings(const Settings *);
 	void setTask(const Task *);
 	void setContestantName(QString);
+	const Task *getTask() const;
+	const QString &getContestantName() const;
 	CompileState getCompileState() const;
 	// const QList< std::pair<int, int> >& getNeedRejudge() const;
 

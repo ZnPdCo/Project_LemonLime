@@ -8,13 +8,16 @@
 #include "judgingcontroller.h"
 #include "base/settings.h"
 #include "core/contestant.h"
+#include "core/remotejudgeserver.h"
+#include "core/task.h"
 #include "core/taskjudger.h"
 #include "sleepinhibitor.h"
 
 #include <QtConcurrent/QtConcurrentRun>
 
 JudgingController::JudgingController(const Settings *settings, QObject *parent)
-    : QObject(parent), preventSleepWhileJudging(settings->getPreventSleepWhileJudging()) {
+    : QObject(parent), settings(settings),
+      preventSleepWhileJudging(settings->getPreventSleepWhileJudging()) {
 	threadPool.setMaxThreadCount(qMax(1, settings->getMaxJudgingThreads()));
 }
 
@@ -28,8 +31,41 @@ void JudgingController::addTask(TaskJudger *judger, Contestant *contestant, int 
 	queuingTasks.enqueue({judger, contestant, taskId});
 }
 
+void JudgingController::setRemoteJudgeServer(RemoteJudgeServer *server) {
+	if (remoteServer == server)
+		return;
+
+	if (remoteServer)
+		disconnect(remoteServer, nullptr, this, nullptr);
+
+	remoteServer = server;
+
+	if (remoteServer) {
+		connect(remoteServer, &RemoteJudgeServer::jobResult, this,
+		        &JudgingController::finishRemoteTask);
+		connect(remoteServer, &RemoteJudgeServer::jobFailed, this, &JudgingController::failRemoteTask);
+	}
+}
+
 void JudgingController::assign() {
-	while (isJudging && ! queuingTasks.isEmpty() && runningTasks.size() < threadPool.maxThreadCount()) {
+	while (isJudging && ! queuingTasks.isEmpty()) {
+		// Prefer remote workers; the server machine itself remains a local worker
+		// and is used when all remote slots are busy (or no worker is connected).
+		if (remoteServer && remoteServer->hasIdleSlot()) {
+			const PendingTask task = queuingTasks.dequeue();
+			const int jobId =
+			    remoteServer->submitJob(*task.judger->getTask(), task.contestant->getContestantName(),
+			                            task.taskId, *settings);
+			if (jobId > 0) {
+				remoteTasks.insert(jobId, task);
+				continue;
+			}
+			queuingTasks.prepend(task);
+		}
+
+		if (runningTasks.size() >= threadPool.maxThreadCount())
+			break;
+
 		const auto task = queuingTasks.dequeue();
 		auto *watcher = new QFutureWatcher<TaskResult>(this);
 		connect(watcher, &QFutureWatcher<TaskResult>::finished, this,
@@ -53,11 +89,62 @@ void JudgingController::finishTask(QFutureWatcher<TaskResult> *watcher) {
 	watcher->deleteLater();
 	emit taskJudged();
 	assign();
-	if (runningTasks.isEmpty() && queuingTasks.isEmpty()) {
-		isJudging = false;
-		sleepInhibitor.reset();
-		emit judgeFinished();
+	maybeFinish();
+}
+
+void JudgingController::finishRemoteTask(int jobId, const TaskResult &result) {
+	const auto it = remoteTasks.find(jobId);
+	if (it == remoteTasks.end())
+		return;
+
+	const PendingTask task = it.value();
+	remoteTasks.erase(it);
+
+	if (! isJudging) {
+		delete task.judger;
+		maybeFinish();
+		return;
 	}
+
+	task.contestant->applyResult(task.taskId, result);
+	delete task.judger;
+	emit taskJudged();
+	assign();
+	maybeFinish();
+}
+
+void JudgingController::failRemoteTask(int jobId, const QString &reason) {
+	const auto it = remoteTasks.find(jobId);
+	if (it == remoteTasks.end())
+		return;
+
+	const PendingTask task = it.value();
+	remoteTasks.erase(it);
+	qWarning() << "Remote judging job" << jobId << "failed:" << reason;
+
+	if (! isJudging) {
+		delete task.judger;
+		maybeFinish();
+		return;
+	}
+
+	// Retry locally (or on another worker) so a lost connection never drops a
+	// submission from the judging queue.
+	queuingTasks.prepend(task);
+	assign();
+	maybeFinish();
+}
+
+void JudgingController::maybeFinish() {
+	if (! sessionActive)
+		return;
+	if (! runningTasks.isEmpty() || ! remoteTasks.isEmpty() || ! queuingTasks.isEmpty())
+		return;
+
+	sessionActive = false;
+	isJudging = false;
+	sleepInhibitor.reset();
+	emit judgeFinished();
 }
 
 void JudgingController::start() {
@@ -68,6 +155,7 @@ void JudgingController::start() {
 	if (preventSleepWhileJudging)
 		sleepInhibitor = std::make_unique<SleepInhibitor>(tr("Judging submissions"));
 	isJudging = true;
+	sessionActive = true;
 	assign();
 }
 
@@ -80,4 +168,14 @@ void JudgingController::stop() {
 		if (! watcher->isFinished())
 			watcher->cancel();
 	}
+
+	const QList<int> remoteJobIds = remoteTasks.keys();
+	for (int jobId : remoteJobIds)
+		if (remoteServer)
+			remoteServer->cancelJob(jobId);
+	for (const PendingTask &task : remoteTasks)
+		delete task.judger;
+	remoteTasks.clear();
+
+	maybeFinish();
 }

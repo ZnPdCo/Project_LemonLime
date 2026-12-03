@@ -23,6 +23,7 @@ class Task;
 class Settings;
 class Contestant;
 class JudgingController;
+class RemoteJudgeServer;
 
 class Contest : public QObject {
 	Q_OBJECT
@@ -43,6 +44,7 @@ class Contest : public QObject {
 	void deleteTask(int);
 	void refreshContestantList();
 	void deleteContestant(const QString &);
+	void setRemoteJudgeServer(RemoteJudgeServer *);
 	void writeToJson(QJsonObject &);
 	void readFromStream(QDataStream &);
 	int readFromJson(const QJsonObject &);
@@ -55,7 +57,9 @@ class Contest : public QObject {
 	void judge(Contestant *);
 	void judge(const QVector<std::pair<Contestant *, int>> &);
 	void clearPath(const QString &);
+	void updateRemoteContestIdentity();
 	JudgingController *controller{};
+	RemoteJudgeServer *remoteJudgeServer{};
 
   public slots:
 	void judge(const QList<std::pair<QString, QVector<int>>> &);

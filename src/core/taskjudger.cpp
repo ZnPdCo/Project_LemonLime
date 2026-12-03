@@ -34,6 +34,10 @@ void TaskJudger::setTask(const Task *_task) { task = _task; }
 
 void TaskJudger::setContestantName(QString name) { contestantName = std::move(name); }
 
+auto TaskJudger::getTask() const -> const Task * { return task; }
+
+auto TaskJudger::getContestantName() const -> const QString & { return contestantName; }
+
 // Get executable file
 auto TaskJudger::traditionalTaskPrepare() -> bool {
 	makeDialogAlert(tr("Preparing..."));

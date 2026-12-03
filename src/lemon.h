@@ -18,8 +18,12 @@ namespace Ui {
 }
 
 class Contest;
-class Settings;
+class DistributedJudgeDialog;
 class OptionsDialog;
+class RemoteJudgeClient;
+class RemoteJudgeServer;
+class Settings;
+class QAction;
 
 class LemonLime : public QMainWindow {
 	Q_OBJECT
@@ -42,6 +46,10 @@ class LemonLime : public QMainWindow {
 	QMenu *TaskMenu;
 	QList<QAction *> TaskList;
 	QTimer autoSaveTimer;
+	RemoteJudgeServer *judgeServer;
+	RemoteJudgeClient *judgeClient;
+	DistributedJudgeDialog *distributedJudgeDialog;
+	QAction *distributedJudgingAction;
 	void judgeExtButtonFlip(bool);
 	void loadUiLanguage();
 	void insertWatchPath(const QString &, QFileSystemWatcher *);
@@ -57,6 +65,7 @@ class LemonLime : public QMainWindow {
 	void refreshSummary();
 	void resetDataWatcher();
 	void showOptionsDialog();
+	void showDistributedJudgeDialog();
 	void refreshButtonClicked();
 	void cleanupButtonClicked();
 	void tabIndexChanged(int);

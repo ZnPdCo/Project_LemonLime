@@ -14,7 +14,9 @@
 #include "base/compiler.h"
 #include "base/settings.h"
 #include "core/contestant.h"
+#include "core/distributedjudgeprotocol.h"
 #include "core/judgingcontroller.h"
+#include "core/remotejudgeserver.h"
 #include "core/task.h"
 #include "core/taskjudger.h"
 #include "core/testcase.h"
@@ -34,7 +36,10 @@ void Contest::setSettings(Settings *_settings) { settings = _settings; }
 
 void Contest::copySettings(Settings &_settings) { _settings.copyFrom(settings); }
 
-void Contest::setContestTitle(const QString &title) { contestTitle = title; }
+void Contest::setContestTitle(const QString &title) {
+	contestTitle = title;
+	updateRemoteContestIdentity();
+}
 
 auto Contest::getContestTitle() const -> const QString & { return contestTitle; }
 
@@ -57,6 +62,8 @@ void Contest::swapTask(int a, int b) {
 
 	for (auto &i : contestantList)
 		i->swapTask(a, b);
+
+	updateRemoteContestIdentity();
 }
 
 auto Contest::getContestant(const QString &name) const -> Contestant * {
@@ -98,6 +105,7 @@ void Contest::addTask(Task *task) {
 	connect(task, &Task::problemTitleChanged, this, &Contest::problemTitleChanged);
 	emit taskAddedForContestant();
 	emit taskAddedForViewer();
+	updateRemoteContestIdentity();
 }
 
 void Contest::deleteTask(int index) {
@@ -108,6 +116,7 @@ void Contest::deleteTask(int index) {
 
 	emit taskDeletedForContestant(index);
 	emit taskDeletedForViewer(index);
+	updateRemoteContestIdentity();
 }
 
 void Contest::refreshContestantList() {
@@ -146,6 +155,35 @@ void Contest::deleteContestant(const QString &name) {
 	contestantList.remove(name);
 }
 
+void Contest::setRemoteJudgeServer(RemoteJudgeServer *server) {
+	if (remoteJudgeServer == server)
+		return;
+
+	if (remoteJudgeServer)
+		disconnect(remoteJudgeServer, nullptr, this, nullptr);
+
+	remoteJudgeServer = server;
+
+	if (! remoteJudgeServer)
+		return;
+
+	connect(remoteJudgeServer, &RemoteJudgeServer::singleCaseFinished, this,
+	        &Contest::singleCaseFinished);
+	connect(remoteJudgeServer, &RemoteJudgeServer::singleSubtaskDependenceFinished, this,
+	        &Contest::singleSubtaskDependenceFinished);
+	connect(remoteJudgeServer, &RemoteJudgeServer::judgingStarted, this, &Contest::taskJudgingStarted);
+	connect(remoteJudgeServer, &RemoteJudgeServer::dialogAlert, this, &Contest::dialogAlert);
+	connect(remoteJudgeServer, &RemoteJudgeServer::compileError, this, &Contest::compileError);
+
+	updateRemoteContestIdentity();
+}
+
+void Contest::updateRemoteContestIdentity() {
+	if (remoteJudgeServer)
+		remoteJudgeServer->setContestIdentity(contestTitle,
+		                                      DistributedJudge::contestDigest(taskList));
+}
+
 void Contest::clearPath(const QString &curDir) {
 	QDir dir(curDir);
 	QStringList fileList = dir.entryList(QDir::Files);
@@ -171,7 +209,9 @@ void Contest::clearPath(const QString &curDir) {
 
 void Contest::judge(const QVector<std::pair<Contestant *, int>> &judgingTasks) {
 	LOG("Start Judging");
+	updateRemoteContestIdentity();
 	controller = new JudgingController(settings);
+	controller->setRemoteJudgeServer(remoteJudgeServer);
 	connect(controller, &JudgingController::taskJudged, this, &Contest::taskJudgingFinished);
 
 	for (auto [contestant, i] : judgingTasks) {

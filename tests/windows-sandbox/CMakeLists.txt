@@ -5,7 +5,9 @@ if(MSVC)
     set_property(TARGET sandbox-helper PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 if(MINGW)
-    target_link_options(sandbox-helper PRIVATE -municode)
+    # The sandbox helper is copied into an AppContainer that cannot read the
+    # MinGW runtime directory, so link its runtime statically.
+    target_link_options(sandbox-helper PRIVATE -municode -static)
 endif()
 target_link_libraries(sandbox-helper PRIVATE advapi32 ws2_32)
 

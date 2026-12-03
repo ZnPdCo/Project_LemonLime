@@ -10,6 +10,7 @@
 #include "base/LemonType.hpp"
 
 #include <QList>
+#include <QMetaType>
 #include <QString>
 #include <QStringList>
 
@@ -25,3 +26,5 @@ struct TaskResult {
 	QList<QList<int>> timeUsed;
 	QList<QList<qint64>> memoryUsed;
 };
+
+Q_DECLARE_METATYPE(TaskResult)

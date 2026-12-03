@@ -21,9 +21,12 @@
 #include "component/exportutil/exportutil.h"
 #include "core/contest.h"
 #include "core/contestant.h"
+#include "core/remotejudgeclient.h"
+#include "core/remotejudgeserver.h"
 #include "core/task.h"
 #include "core/testcase.h"
 #include "detaildialog.h"
+#include "distributedjudgedialog.h"
 #include "newcontestdialog.h"
 #include "opencontestdialog.h"
 #include "optionsdialog.h"
@@ -57,6 +60,13 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	ui->actionChangeContestName->setEnabled(false);
 	dataDirWatcher = nullptr;
 	settings->loadSettings();
+	judgeServer = new RemoteJudgeServer(this);
+	judgeClient = new RemoteJudgeClient(this);
+	judgeClient->setProviders([this] { return settings; }, [this] { return curContest; });
+	distributedJudgeDialog = nullptr;
+	distributedJudgingAction = ui->toolsMenu->addAction(tr("Multi-machine Judging..."));
+	connect(distributedJudgingAction, &QAction::triggered, this,
+	        &LemonLime::showDistributedJudgeDialog);
 	TaskMenu = new QMenu();
 	signalMapper = new QSignalMapper();
 	ui->summary->setSettings(settings);
@@ -110,6 +120,10 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 }
 
 LemonLime::~LemonLime() {
+	if (judgeClient)
+		judgeClient->disconnectFromServer();
+	if (judgeServer)
+		judgeServer->close();
 	delete TaskMenu;
 	delete ui;
 }
@@ -117,12 +131,19 @@ LemonLime::~LemonLime() {
 void LemonLime::changeEvent(QEvent *event) {
 	if (event->type() == QEvent::LanguageChange) {
 		ui->retranslateUi(this);
+		if (distributedJudgingAction)
+			distributedJudgingAction->setText(tr("Multi-machine Judging..."));
 		ui->resultViewer->refreshViewer();
 		ui->statisticsBrowser->refresh();
 	}
 }
 
 void LemonLime::closeEvent(QCloseEvent * /*event*/) {
+	if (judgeClient)
+		judgeClient->disconnectFromServer();
+	if (judgeServer)
+		judgeServer->close();
+
 	if (curContest)
 		saveContest(curFile);
 
@@ -221,6 +242,16 @@ void LemonLime::summarySelectionChanged() {
 		                                                   curTask->getTaskType() == Task::CommunicationExec);
 		ui->editWidget->setCurrentIndex(2);
 	}
+}
+
+void LemonLime::showDistributedJudgeDialog() {
+	if (! distributedJudgeDialog) {
+		distributedJudgeDialog = new DistributedJudgeDialog(
+		    judgeServer, judgeClient, [this] { return curContest; }, this);
+	}
+	distributedJudgeDialog->show();
+	distributedJudgeDialog->raise();
+	distributedJudgeDialog->activateWindow();
 }
 
 void LemonLime::showOptionsDialog() {
@@ -696,6 +727,7 @@ void LemonLime::loadContest(const QString &filePath) {
 		curContest->setSettings(settings);
 		curContest->readFromStream(in);
 	}
+	curContest->setRemoteJudgeServer(judgeServer);
 	curFile = QFileInfo(filePath).fileName();
 	QDir::setCurrent(QFileInfo(filePath).path());
 	QDir().mkdir(Settings::dataPath());
@@ -734,6 +766,7 @@ void LemonLime::newContest(const QString &title, const QString &savingName, cons
 	curContest = new Contest(this);
 	curContest->setSettings(settings);
 	curContest->setContestTitle(title);
+	curContest->setRemoteJudgeServer(judgeServer);
 	setWindowTitle(tr("LemonLime - %1").arg(title));
 	QDir::setCurrent(path);
 	QDir().mkdir(Settings::dataPath());
@@ -774,11 +807,14 @@ void LemonLime::newAction() {
 }
 
 void LemonLime::closeAction() {
+	if (judgeClient)
+		judgeClient->disconnectFromServer();
 	saveContest(curFile);
 	ui->summary->setContest(nullptr);
 	ui->taskEdit->setEditTask(nullptr);
 	ui->resultViewer->setContest(nullptr);
 	ui->statisticsBrowser->setContest(nullptr);
+	curContest->setRemoteJudgeServer(nullptr);
 	delete curContest;
 	curContest = nullptr;
 	ui->tabWidget->setCurrentIndex(0);
