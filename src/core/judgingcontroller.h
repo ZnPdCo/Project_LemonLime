@@ -44,6 +44,9 @@ class JudgingController : public QObject {
 		TaskJudger *judger;
 		Contestant *contestant;
 		int taskId;
+		// A task that already failed on a worker is retried locally, never by
+		// immediately dispatching it to the same (possibly broken) worker again.
+		bool forceLocal = false;
 	};
 
 	void assign();

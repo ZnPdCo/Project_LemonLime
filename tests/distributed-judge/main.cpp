@@ -265,6 +265,75 @@ class DistributedJudgeTests : public QObject {
 		QVERIFY(QDir::setCurrent(previousDirectory));
 	}
 
+	void remoteFailureFallsBackLocally() {
+		QTemporaryDir directory(QCoreApplication::applicationDirPath() +
+		                        QStringLiteral("/distributed-judge-XXXXXX"));
+		QVERIFY(directory.isValid());
+		const QString previousDirectory = QDir::currentPath();
+		QVERIFY(QDir::setCurrent(directory.path()));
+
+		Settings settings;
+		settings.setMaxJudgingThreads(1);
+		settings.setPreventSleepWhileJudging(false);
+
+		Task task(nullptr, Task::Traditional, Task::IgnoreSpacesMode);
+		task.setProblemTitle(QStringLiteral("missing-source"));
+		task.setSourceFileName(QStringLiteral("program"));
+		TestCase testCase;
+		testCase.setFullScore(100);
+		testCase.setTimeLimit(1000);
+		testCase.setMemoryLimit(512);
+		testCase.addSingleCase(QStringLiteral("1.in"), QStringLiteral("1.ans"));
+		task.addTestCase(&testCase);
+
+		Contest contest;
+		contest.setSettings(&settings);
+		contest.addTask(&task);
+
+		RemoteJudgeServer server;
+		QString listenError;
+		QVERIFY2(server.listen(0, QString(), &listenError), qPrintable(listenError));
+		server.setContestIdentity(contest.getContestTitle(),
+		                          DistributedJudge::contestDigest(contest.getTaskList()));
+
+		RemoteJudgeClient client;
+		client.setProviders([&settings] { return &settings; }, [&contest] { return &contest; });
+		QSignalSpy failures(&server, &RemoteJudgeServer::jobFailed);
+		QSignalSpy results(&server, &RemoteJudgeServer::jobResult);
+		QVERIFY(client.connectToServer(QStringLiteral("127.0.0.1"), server.port(), QStringLiteral("worker"),
+		                               QString()));
+		QTRY_COMPARE_WITH_TIMEOUT(server.workerCount(), 1, 5000);
+
+		Contestant contestant;
+		contestant.setContestantName(QStringLiteral("user"));
+		contestant.addTask();
+
+		auto *judger = new TaskJudger;
+		judger->setSettings(&settings);
+		judger->setTask(&task);
+		judger->setContestantName(contestant.getContestantName());
+
+		JudgingController controller(&settings);
+		controller.setRemoteJudgeServer(&server);
+		controller.addTask(judger, &contestant, 0);
+		QSignalSpy judged(&controller, &JudgingController::taskJudged);
+		QSignalSpy finished(&controller, &JudgingController::judgeFinished);
+		controller.start();
+
+		// The first worker attempt fails (missing source).  The job must come
+		// back to the server's local thread pool once, not bounce forever.
+		QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+		QCOMPARE(judged.size(), 1);
+		QCOMPARE(failures.size(), 1);
+		QCOMPARE(results.size(), 0);
+		QVERIFY(contestant.getCheckJudged(0));
+		QTRY_COMPARE_WITH_TIMEOUT(client.activeJobCount(), 0, 5000);
+
+		client.disconnectFromServer();
+		server.close();
+		QVERIFY(QDir::setCurrent(previousDirectory));
+	}
+
 	void workerWithoutCompilerReportsFailure() {
 		Settings settings;
 		settings.setMaxJudgingThreads(1);

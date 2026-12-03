@@ -49,7 +49,9 @@ void JudgingController::assign() {
 	while (isJudging && ! queuingTasks.isEmpty()) {
 		// Prefer remote workers; the server machine itself remains a local worker
 		// and is used when all remote slots are busy (or no worker is connected).
-		if (remoteServer && remoteServer->hasIdleSlot()) {
+		// Tasks that already failed remotely are pinned to the local worker so a
+		// broken worker cannot trap a job in an endless retry loop.
+		if (! queuingTasks.head().forceLocal && remoteServer && remoteServer->hasIdleSlot()) {
 			const PendingTask task = queuingTasks.dequeue();
 			const int jobId = remoteServer->submitJob(
 			    *task.judger->getTask(), task.contestant->getContestantName(), task.taskId, *settings);
@@ -125,9 +127,12 @@ void JudgingController::failRemoteTask(int jobId, const QString &reason) {
 		return;
 	}
 
-	// Retry locally (or on another worker) so a lost connection never drops a
-	// submission from the judging queue.
-	queuingTasks.prepend(task);
+	// Retry locally so a lost connection or a worker missing the source/compiler
+	// never drops a submission, and never immediately bounces it back to the
+	// same worker (which would loop forever).
+	PendingTask retry = task;
+	retry.forceLocal = true;
+	queuingTasks.prepend(retry);
 	assign();
 	maybeFinish();
 }
