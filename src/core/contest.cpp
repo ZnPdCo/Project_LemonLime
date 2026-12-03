@@ -167,8 +167,7 @@ void Contest::setRemoteJudgeServer(RemoteJudgeServer *server) {
 	if (! remoteJudgeServer)
 		return;
 
-	connect(remoteJudgeServer, &RemoteJudgeServer::singleCaseFinished, this,
-	        &Contest::singleCaseFinished);
+	connect(remoteJudgeServer, &RemoteJudgeServer::singleCaseFinished, this, &Contest::singleCaseFinished);
 	connect(remoteJudgeServer, &RemoteJudgeServer::singleSubtaskDependenceFinished, this,
 	        &Contest::singleSubtaskDependenceFinished);
 	connect(remoteJudgeServer, &RemoteJudgeServer::judgingStarted, this, &Contest::taskJudgingStarted);
@@ -180,8 +179,7 @@ void Contest::setRemoteJudgeServer(RemoteJudgeServer *server) {
 
 void Contest::updateRemoteContestIdentity() {
 	if (remoteJudgeServer)
-		remoteJudgeServer->setContestIdentity(contestTitle,
-		                                      DistributedJudge::contestDigest(taskList));
+		remoteJudgeServer->setContestIdentity(contestTitle, DistributedJudge::contestDigest(taskList));
 }
 
 void Contest::clearPath(const QString &curDir) {

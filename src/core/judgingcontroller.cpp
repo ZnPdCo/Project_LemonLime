@@ -16,8 +16,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 JudgingController::JudgingController(const Settings *settings, QObject *parent)
-    : QObject(parent), settings(settings),
-      preventSleepWhileJudging(settings->getPreventSleepWhileJudging()) {
+    : QObject(parent), settings(settings), preventSleepWhileJudging(settings->getPreventSleepWhileJudging()) {
 	threadPool.setMaxThreadCount(qMax(1, settings->getMaxJudgingThreads()));
 }
 
@@ -41,8 +40,7 @@ void JudgingController::setRemoteJudgeServer(RemoteJudgeServer *server) {
 	remoteServer = server;
 
 	if (remoteServer) {
-		connect(remoteServer, &RemoteJudgeServer::jobResult, this,
-		        &JudgingController::finishRemoteTask);
+		connect(remoteServer, &RemoteJudgeServer::jobResult, this, &JudgingController::finishRemoteTask);
 		connect(remoteServer, &RemoteJudgeServer::jobFailed, this, &JudgingController::failRemoteTask);
 	}
 }
@@ -53,9 +51,8 @@ void JudgingController::assign() {
 		// and is used when all remote slots are busy (or no worker is connected).
 		if (remoteServer && remoteServer->hasIdleSlot()) {
 			const PendingTask task = queuingTasks.dequeue();
-			const int jobId =
-			    remoteServer->submitJob(*task.judger->getTask(), task.contestant->getContestantName(),
-			                            task.taskId, *settings);
+			const int jobId = remoteServer->submitJob(
+			    *task.judger->getTask(), task.contestant->getContestantName(), task.taskId, *settings);
 			if (jobId > 0) {
 				remoteTasks.insert(jobId, task);
 				continue;

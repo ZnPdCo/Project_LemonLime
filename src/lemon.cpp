@@ -65,8 +65,7 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	judgeClient->setProviders([this] { return settings; }, [this] { return curContest; });
 	distributedJudgeDialog = nullptr;
 	distributedJudgingAction = ui->toolsMenu->addAction(tr("Multi-machine Judging..."));
-	connect(distributedJudgingAction, &QAction::triggered, this,
-	        &LemonLime::showDistributedJudgeDialog);
+	connect(distributedJudgingAction, &QAction::triggered, this, &LemonLime::showDistributedJudgeDialog);
 	TaskMenu = new QMenu();
 	signalMapper = new QSignalMapper();
 	ui->summary->setSettings(settings);
@@ -246,8 +245,8 @@ void LemonLime::summarySelectionChanged() {
 
 void LemonLime::showDistributedJudgeDialog() {
 	if (! distributedJudgeDialog) {
-		distributedJudgeDialog = new DistributedJudgeDialog(
-		    judgeServer, judgeClient, [this] { return curContest; }, this);
+		distributedJudgeDialog =
+		    new DistributedJudgeDialog(judgeServer, judgeClient, [this] { return curContest; }, this);
 	}
 	distributedJudgeDialog->show();
 	distributedJudgeDialog->raise();
