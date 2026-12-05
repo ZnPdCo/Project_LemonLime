@@ -323,6 +323,13 @@ void RemoteJudgeClient::startJob(const QJsonObject &message) {
 		                                        {QStringLiteral("status"), status}});
 	        });
 	connect(judger, &TaskJudger::compileError, this, [this, jobId](int progress, int compileState) {
+		// These states are reported as jobError and retried locally.  Sending
+		// their compile progress would add the task's time limit twice to the
+		// server progress bar (once for the failed worker, once for the retry).
+		if (compileState == NoValidSourceFile || compileState == InvalidCompiler ||
+		    compileState == NoValidGraderFile)
+			return;
+
 		sendProgress(jobId, QJsonObject{{QStringLiteral("event"), QStringLiteral("compileError")},
 		                                {QStringLiteral("progress"), progress},
 		                                {QStringLiteral("compileState"), compileState}});

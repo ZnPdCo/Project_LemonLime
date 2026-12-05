@@ -300,6 +300,7 @@ class DistributedJudgeTests : public QObject {
 		client.setProviders([&settings] { return &settings; }, [&contest] { return &contest; });
 		QSignalSpy failures(&server, &RemoteJudgeServer::jobFailed);
 		QSignalSpy results(&server, &RemoteJudgeServer::jobResult);
+		QSignalSpy compileErrors(&server, &RemoteJudgeServer::compileError);
 		QVERIFY(client.connectToServer(QStringLiteral("127.0.0.1"), server.port(), QStringLiteral("worker"),
 		                               QString()));
 		QTRY_COMPARE_WITH_TIMEOUT(server.workerCount(), 1, 5000);
@@ -326,6 +327,9 @@ class DistributedJudgeTests : public QObject {
 		QCOMPARE(judged.size(), 1);
 		QCOMPARE(failures.size(), 1);
 		QCOMPARE(results.size(), 0);
+		// The worker's compile failure is not streamed as progress; the local
+		// retry is the only execution that may report compile progress.
+		QCOMPARE(compileErrors.size(), 0);
 		QVERIFY(contestant.getCheckJudged(0));
 		QTRY_COMPARE_WITH_TIMEOUT(client.activeJobCount(), 0, 5000);
 
@@ -361,6 +365,7 @@ class DistributedJudgeTests : public QObject {
 		client.setProviders([&settings] { return &settings; }, [&contest] { return &contest; });
 		QSignalSpy failures(&server, &RemoteJudgeServer::jobFailed);
 		QSignalSpy results(&server, &RemoteJudgeServer::jobResult);
+		QSignalSpy compileErrors(&server, &RemoteJudgeServer::compileError);
 		QVERIFY(client.connectToServer(QStringLiteral("127.0.0.1"), server.port(), QStringLiteral("worker"),
 		                               QString()));
 		QTRY_COMPARE_WITH_TIMEOUT(server.workerCount(), 1, 5000);

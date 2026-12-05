@@ -293,7 +293,10 @@ void RemoteJudgeServer::handleMessage(Worker *worker, const QJsonObject &message
 	}
 
 	if (type == QStringLiteral("progress")) {
-		handleProgress(worker, *job, message);
+		// Progress from a job that was already canceled must not leak into the
+		// next judging session's progress bar.
+		if (! job->canceled)
+			handleProgress(worker, *job, message);
 		return;
 	}
 
